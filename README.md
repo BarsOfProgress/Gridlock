@@ -57,6 +57,8 @@ OpenDeck's Rust backend, profiles, Stream Deck SDK and OpenAction plugin support
 
 Gridlock Discord is an optional native Rust plugin for x86-64 Linux. Use it with Discord or Discord Phoenix, one client at a time. Assign keys for calls, channels, camera, sharing and soundboard playback, or turn a dial to adjust volume. Client support varies.
 
+**New in [Discord 0.2.4](https://github.com/BarsOfProgress/Gridlock/releases/tag/discord-v0.2.4)** · Search sound tiles by name or server, pick from Frequently Used and reconnect automatically when Phoenix updates. If you pinned an old executable path, see the [setup instructions](extras/io.mef.discord.sdPlugin#install-and-authorize).
+
 [Set up Gridlock Discord and authorise your application](extras/io.mef.discord.sdPlugin#install-and-authorize) · [Action coverage](extras/io.mef.discord.sdPlugin#action-coverage)
 
 If you installed the old standalone Phoenix plugin, back up your profiles and replace its keys with Gridlock Discord actions before removing it. Gridlock drops keys whose plugin is missing.
@@ -70,7 +72,7 @@ Download a ZIP below and choose **Plugins → Install from file** in Gridlock. S
 | Linux plugin | Actions | Download |
 | --- | --- | --- |
 | 🟠 [Starter Pack](extras/com.amansprojects.starterpack.sdPlugin) | **5** · Run commands, open URLs, simulate input, switch profiles and adjust brightness | [Starter Pack ZIP · x86-64](https://github.com/BarsOfProgress/Gridlock/releases/download/starter-v2.14.3/Gridlock-Starter-Pack.zip) |
-| 🔵 [Gridlock Discord](extras/io.mef.discord.sdPlugin#install-and-authorize) | **17** · Discord and Discord Phoenix calls, camera, sharing, soundboard and volume | [Discord ZIP · x86-64](https://github.com/BarsOfProgress/Gridlock/releases/download/discord-v0.2.3/Gridlock-Discord.zip) |
+| 🔵 [Gridlock Discord](extras/io.mef.discord.sdPlugin#install-and-authorize) | **17** · Discord and Discord Phoenix calls, camera, sharing, soundboard and volume | [Discord ZIP · x86-64](https://github.com/BarsOfProgress/Gridlock/releases/download/discord-v0.2.4/Gridlock-Discord.zip) |
 | 🟢 [GPU Screen Recorder](extras/io.mef.gsr.sdPlugin#installation) | **11** · Record, pause, save replays, capture screenshots, stream and control recorder audio | [GPU Screen Recorder ZIP](https://github.com/BarsOfProgress/Gridlock/releases/download/gsr-v0.1.0/Gridlock-GPU-Screen-Recorder.zip) |
 | 🟣 [Gridlock Fluxer](extras/io.mef.fluxer.sdPlugin#set-up) | **10** · Control voice and camera, change presence, send messages and check mentions | [Fluxer ZIP](https://github.com/BarsOfProgress/Gridlock/releases/download/fluxer-v0.1.0/Gridlock-Fluxer.zip) |
 
