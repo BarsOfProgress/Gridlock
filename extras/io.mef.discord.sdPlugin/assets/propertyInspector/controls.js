@@ -3,8 +3,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   const kind = action.split(".").pop();
   const settings = { ...payload.settings };
   const ws = new WebSocket("ws://127.0.0.1:" + port);
-  const send = (event, payload) =>
-    ws.send(JSON.stringify({ event, context, action, payload }));
+  const send = (event, payload) => ws.send(JSON.stringify({ event, context, action, payload }));
   const ask = (payload) => send("sendToPlugin", payload);
   const status = document.querySelector("output");
   const retry = document.querySelector("#retry");
@@ -13,7 +12,11 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   const media = ["video", "share"].includes(kind);
   const alerts = ["stats", "alerts"].includes(kind);
   const access = add(document.body, "details");
-  add(access, "summary", "Authorization options");
+  add(
+    access,
+    "summary",
+    kind === "sound" ? "Authorization and advanced options" : "Authorization options",
+  );
   function scope(label, checked) {
     const row = add(access, "label", label);
     const box = add(row, "input");
@@ -38,8 +41,8 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   }, 2000);
   ws.onclose = () => {
     clearInterval(timer);
-    status.dataset.level="failed";
-    retry.hidden=true;
+    status.dataset.level = "failed";
+    retry.hidden = true;
     status.textContent = "Gridlock disconnected";
   };
   function add(parent, tag, text = "") {
@@ -92,9 +95,16 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
       send("setSettings", settings);
     };
   }
+  const sounds = kind === "sound"
+    ? soundPicker(add, settings, (choice) => {
+      Object.assign(settings, choice);
+      send("setSettings", settings);
+    }, () => ask({ list: "sound" }))
+    : null;
   let picker;
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data).payload;
+    if (data && sounds) sounds(data);
     if (data?.status) {
       status.textContent = data.status;
       status.dataset.level = data.level || "waiting";
@@ -111,10 +121,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
     for (const [id, name] of data.items) picker.add(new Option(name || id, id));
     picker.onchange = () => {
       if (!picker.selectedIndex) return;
-      const [id, , server] = data.items[picker.selectedIndex - 1];
-      if (data.list === "sound") {
-        inputs.server.value = settings.server = server || "";
-      }
+      const [id] = data.items[picker.selectedIndex - 1];
       const input = inputs[data.list];
       input.value = id;
       input.onchange();
@@ -125,7 +132,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   if (["mute", "deaf"].includes(kind)) {
     field("operation", "Action", ["toggle", "on", "off"]);
   }
-  if (["voice", "text", "server", "stats", "sound"].includes(kind)) {
+  if (["voice", "text", "server", "stats"].includes(kind)) {
     field("server", "Server");
   }
   if (alerts) {
@@ -149,12 +156,6 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
     );
   }
   if (["voice", "text"].includes(kind)) field("channel", "Channel");
-  if (kind === "sound") {
-    field("sound", "Sound");
-    note(
-      "Leave server blank for built-in sounds. Playback requires a compatible client and a voice call.",
-    );
-  }
   if (["volume", "device"].includes(kind)) {
     field(
       "side",
@@ -166,9 +167,7 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
     field("device", "Device");
     field("mic", "Input");
     const update = () => {
-      inputs.mic.parentElement.style.display = inputs.side.value === "both"
-        ? "flex"
-        : "none";
+      inputs.mic.parentElement.style.display = inputs.side.value === "both" ? "flex" : "none";
     };
     inputs.side.addEventListener("change", update);
     update();

@@ -211,15 +211,6 @@ pub fn choices(r: &mut Rpc, s: &V) -> Result<V> {
                 choices.push(json!([m["user"]["id"], m["user"]["username"]]))
             }
         }
-        Some("sound") => {
-            for sound in r
-                .call("GET_SOUNDBOARD_SOUNDS", json!({}))?
-                .as_array()
-                .context("Sound list unavailable")?
-            {
-                choices.push(json!([sound["sound_id"], sound["name"], sound["guild_id"]]))
-            }
-        }
         Some("device" | "mic") => {
             let side = if s["list"] == "mic" || s["side"] == "input" {
                 "input"

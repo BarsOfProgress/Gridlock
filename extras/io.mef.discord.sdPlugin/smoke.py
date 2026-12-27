@@ -55,6 +55,7 @@ async def discord(reader, writer):
                 "GET_VOICE_SETTINGS": voice,
                 "GET_SELECTED_VOICE_CHANNEL": channel,
                 "GET_CHANNEL": channel,
+                "GET_SOUNDBOARD_SOUNDS": [dict(sound_id="4",guild_id="1",name="Test sound")],
                 "GET_GUILDS": {"guilds": [{"id": "1", "name": "Test"}]},
             }.get(cmd, {})
             if cmd == "TOGGLE_VIDEO":
@@ -69,7 +70,7 @@ async def discord(reader, writer):
         writer.close()
 
 
-async def exercise(ws):
+async def exercise(ws, ipc):
     assert json.loads(await ws.recv()) == dict(
         event="registerPlugin", uuid="io.mef.discord.sdPlugin"
     )
@@ -151,6 +152,21 @@ async def exercise(ws):
     assert (await expect("sendToPropertyInspector", "voice"))["items"] == [
         ["1", "Test"]
     ]
+    async def inspector(payload):
+        await ws.send(json.dumps(dict(event="sendToPlugin",context="sound",payload=payload)))
+        return await expect("sendToPropertyInspector","sound")
+    data=await inspector({"list":"sound"})
+    assert data["frequent"]==["4"] and data["guilds"][0]["name"]=="Test"
+    assert data["sounds"][0]["name"]=="Test sound"
+    offline=ipc.with_suffix(".offline")
+    ipc.rename(offline)
+    assert (await inspector({"retry":True}))["level"]=="waiting"
+    offline.rename(ipc)
+    ipc.rename(ipc.with_name("discord-ipc-3"))
+    await asyncio.sleep(5.5)
+    assert (await inspector({"status":True}))["level"]=="connected"
+    assert (await inspector({"retry":True}))["level"]=="connected"
+    assert (await inspector({"status":True}))["level"]=="connected"
     assert [
         a["mute"] for cmd, a in calls if cmd == "SET_VOICE_SETTINGS" and "mute" in a
     ] == [True, False, True, True, False, False, True]
@@ -174,7 +190,7 @@ async def main(folder):
 
     async def handler(ws):
         try:
-            await exercise(ws)
+            await exercise(ws, ipc)
             done.set_result(True)
         except Exception as error:
             done.set_exception(error)
@@ -195,11 +211,12 @@ async def main(folder):
         env = dict(
             os.environ,
             HOME=str(folder),
+            XDG_STATE_HOME=str(folder),
             PATH=str(folder) + ":" + os.environ["PATH"],
             XDG_CONFIG_HOME=str(folder),
             XDG_RUNTIME_DIR=str(folder),
             DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent",
-            GRIDLOCK_DISCORD_SOCKET=str(ipc),
+
             GRIDLOCK_DISCORD_EXE=sys.executable,
         )
         proc = await asyncio.create_subprocess_exec(
@@ -213,7 +230,7 @@ async def main(folder):
             env=env,
         )
         try:
-            await asyncio.wait_for(done, 10)
+            await asyncio.wait_for(done, 18)
             assert await asyncio.wait_for(proc.wait(), 3) == 0
             assert (folder / "link").read_text().strip() == "discord://-/channels/1"
             assert "ShowPopups=false" in (folder / "plasmanotifyrc").read_text()

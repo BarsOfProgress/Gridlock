@@ -2,6 +2,7 @@ mod actions;
 mod alerts;
 mod discovery;
 mod rpc;
+mod sounds;
 use anyhow::{Context, Result, ensure};
 use rpc::Rpc;
 use serde_json::{Value as V, json};
@@ -173,6 +174,11 @@ impl Session {
             None
         };
         actions::press(self.online()?, &kind, &s, ticks, evt == "dialDown")?;
+        if kind == "sound"
+            && let Some(id) = s["sound"].as_str()
+        {
+            sounds::record(id);
+        }
         Ok(true)
     }
     fn refresh(&mut self, ws: &mut Deck, slow: bool) -> Result<()> {
@@ -367,7 +373,13 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
                             state.rpc = None;
                             next = Instant::now();
                             slow = next;
-                            connection = json!({"level":"waiting","status":"Reconnecting…"});
+                            connection = match state.online() {
+                                Ok(_) => json!({"level":"connected","status":"Connected"}),
+                                Err(e) => {
+                                    next += Duration::from_secs(5);
+                                    problem(&e)
+                                }
+                            };
                             connection.clone()
                         } else if p["authorize"] == true && dialog.is_none() && state.held.is_none()
                         {
@@ -381,6 +393,21 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
                             }
                             dialog = Some(command.spawn()?);
                             json!({"status":"Complete the KDE dialog"})
+                        } else if p["list"] == "sound" {
+                            match state.online().and_then(sounds::list) {
+                                Ok(mut data) => {
+                                    let assigned: std::collections::BTreeSet<_> = state
+                                        .keys
+                                        .values()
+                                        .filter(|k| k.kind == "sound")
+                                        .filter_map(|k| k.s["sound"].as_str())
+                                        .take(6)
+                                        .collect();
+                                    data["assigned"] = json!(assigned);
+                                    data
+                                }
+                                Err(e) => json!({"list":"sound","error":problem(&e)["status"]}),
+                            }
                         } else if p["list"].is_string() {
                             state
                                 .online()
@@ -398,27 +425,27 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
                             }
                         };
                         send(ws, ctx, "sendToPropertyInspector", reply)?;
-                        continue;
-                    }
-                    match state.event(&v, ctx) {
-                        Ok(true) => {
-                            next = Instant::now();
-                            if v["event"] == "keyDown"
-                                || v["event"] == "dialDown"
-                                || v["event"] == "dialRotate"
-                                || v["event"] == "didReceiveSettings"
-                            {
-                                slow = next
-                            }
-                        }
-                        Ok(false) => {}
-                        Err(e) => {
-                            eprintln!("Action: {e}");
-                            if state.pending_release.is_some() {
-                                state.rpc = None;
+                    } else {
+                        match state.event(&v, ctx) {
+                            Ok(true) => {
                                 next = Instant::now();
+                                if v["event"] == "keyDown"
+                                    || v["event"] == "dialDown"
+                                    || v["event"] == "dialRotate"
+                                    || v["event"] == "didReceiveSettings"
+                                {
+                                    slow = next
+                                }
                             }
-                            send(ws, ctx, "showAlert", json!({}))?;
+                            Ok(false) => {}
+                            Err(e) => {
+                                eprintln!("Action: {e}");
+                                if state.pending_release.is_some() {
+                                    state.rpc = None;
+                                    next = Instant::now();
+                                }
+                                send(ws, ctx, "showAlert", json!({}))?;
+                            }
                         }
                     }
                 }
