@@ -1,9 +1,8 @@
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};
 use std::{
-    env, fs,
+    env,
     io::{Read, Write},
-    os::fd::AsRawFd,
     os::unix::net::UnixStream,
     process::{Command, Stdio},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -16,67 +15,10 @@ pub struct Rpc {
     pub voice: V,
     pub media: V,
 }
-fn trusted_executable() -> Result<std::path::PathBuf> {
-    if let Some(exe) = env::var_os("GRIDLOCK_DISCORD_EXE") {
-        return Ok(exe.into());
-    }
-    let root = env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")));
-    if let Some(root) = root {
-        let file = root.join("gridlock-discord/executable");
-        match fs::read_to_string(&file) {
-            Ok(path) => {
-                let path = std::path::PathBuf::from(path.trim());
-                ensure!(
-                    path.is_absolute(),
-                    "Expected absolute path in {}",
-                    file.display()
-                );
-                return Ok(path);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
-    }
-    Ok("/opt/discord/Discord".into())
-}
 impl Rpc {
     pub fn connect(id: &str) -> Result<Self> {
         ensure!(id.parse::<u64>()? > 0, "Invalid app ID");
-        let path = env::var("GRIDLOCK_DISCORD_SOCKET")
-            .unwrap_or(format!("{}/discord-ipc-0", env::var("XDG_RUNTIME_DIR")?));
-        let stream = UnixStream::connect(path).context("Discord unavailable")?;
-        let mut peer = libc::ucred {
-            pid: 0,
-            uid: 0,
-            gid: 0,
-        };
-        let mut n = size_of::<libc::ucred>() as libc::socklen_t;
-        // Kernel supplies identity of the connected peer, independent of socket symlinks.
-        unsafe {
-            ensure!(
-                libc::getsockopt(
-                    stream.as_raw_fd(),
-                    libc::SOL_SOCKET,
-                    libc::SO_PEERCRED,
-                    (&raw mut peer).cast(),
-                    &mut n
-                ) == 0
-                    && peer.uid == libc::geteuid(),
-                "Unexpected IPC owner"
-            );
-        }
-        let exe = fs::read_link(format!("/proc/{}/exe", peer.pid))?;
-        let expected = trusted_executable()?;
-        ensure!(
-            exe == fs::canonicalize(&expected).with_context(|| format!(
-                "Cannot resolve {}. Check gridlock-discord/executable or GRIDLOCK_DISCORD_EXE",
-                expected.display()
-            ))?,
-            "Unexpected Discord executable"
-        );
+        let stream = crate::discovery::connect()?;
         Self::start(stream, id)
     }
     pub fn start(stream: UnixStream, id: &str) -> Result<Self> {
@@ -194,10 +136,11 @@ fn keyring() -> Command {
 fn lookup() -> Result<V> {
     let out = keyring()
         .args(["lookup", "application", "io.mef.discord"])
-        .output()?;
+        .output()
+        .context("Cannot start secret-tool")?;
     ensure!(
         out.status.success(),
-        "Run gridlock-discord --authorize first"
+        "Unlock the keyring or authorize Discord"
     );
     Ok(serde_json::from_slice(&out.stdout)?)
 }
@@ -216,7 +159,7 @@ fn exchange(a: &mut V, code: Option<&str>) -> Result<()> {
     let token: V = reqwest::blocking::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(15))
-        .user_agent("Gridlock Discord/0.2.3")
+        .user_agent("Gridlock Discord/0.2.4")
         .build()?
         .post("https://discord.com/api/v10/oauth2/token")
         .form(&form)

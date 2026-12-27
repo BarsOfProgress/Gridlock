@@ -1,4 +1,4 @@
-# Gridlock Discord 0.2.3
+# Gridlock Discord 0.2.4
 
 Native x86-64 Linux plugin for Gridlock, targeting Arch Linux and KDE Plasma 6 on Wayland. Independent GPL-3.0-or-later implementation. No Wine, X11 hotkeys, bot, account password or personal Discord session token. This is an experimental release. Authorization has been tested on Discord Phoenix. Stock Discord still needs live validation.
 
@@ -12,7 +12,9 @@ Native x86-64 Linux plugin for Gridlock, targeting Arch Linux and KDE Plasma 6 o
 
 Only use an application you control on a trusted desktop. The local keyring entry under application io.mef.discord holds the client ID, secret and OAuth tokens. Never ship a shared secret. To disconnect, quit Gridlock, revoke the app in Discord and run `secret-tool clear application io.mef.discord`. No secrets belong in profiles or inspector fields.
 
-The default socket is $XDG_RUNTIME_DIR/discord-ipc-0. The socket peer must have your UID and match the trusted executable. For Phoenix, save its absolute binary path as the only line of `~/.config/gridlock-discord/executable` (or under XDG_CONFIG_HOME). GRIDLOCK_DISCORD_EXE takes precedence, with /opt/discord/Discord as the default. Run the installed binary with `--check` to verify login and voice access without changing audio settings. For alternate installs set GRIDLOCK_DISCORD_EXE and GRIDLOCK_DISCORD_SOCKET in Gridlock's launch environment to the trusted executable and socket. Sandboxes and IPC proxies may prevent verification. A browser tab has no native Discord socket.
+Gridlock checks Discord IPC sockets 0–9 in the runtime directory and the Discord Flatpak runtime directory. On each connection it verifies the socket owner and running executable before sending credentials. It recognizes standard Linux Discord locations, versioned Phoenix builds under `$XDG_CONFIG_HOME/discord` (default `~/.config/discord`), standalone Phoenix in `/opt/discord-phoenix/bin` or `~/.local/opt/discord-phoenix/bin`, and known Flatpak locations when the real peer is visible. Proxies and unrecognized paths are rejected.
+
+For a custom build, put the absolute binary path in `~/.config/gridlock-discord/executable` (or under XDG_CONFIG_HOME). GRIDLOCK_DISCORD_EXE takes precedence. Explicit pins disable automatic executable discovery. Move old version-specific pins aside to enable automatic updates. GRIDLOCK_DISCORD_SOCKET restricts the socket. Use `--check` to verify access without changing voice settings. With active Discord keys, the plugin retries automatically every five seconds. **Retry** checks saved access immediately.
 
 ## Action coverage
 

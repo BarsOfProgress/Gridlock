@@ -7,6 +7,8 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
     ws.send(JSON.stringify({ event, context, action, payload }));
   const ask = (payload) => send("sendToPlugin", payload);
   const status = document.querySelector("output");
+  const retry = document.querySelector("#retry");
+  retry.onclick = () => ask({ retry: true });
   const inputs = {};
   const media = ["video", "share"].includes(kind);
   const alerts = ["stats", "alerts"].includes(kind);
@@ -33,9 +35,11 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   };
   const timer = setInterval(() => {
     if (!document.hidden && ws.readyState === 1) ask({ status: true });
-  }, 6000);
+  }, 2000);
   ws.onclose = () => {
     clearInterval(timer);
+    status.dataset.level="failed";
+    retry.hidden=true;
     status.textContent = "Gridlock disconnected";
   };
   function add(parent, tag, text = "") {
@@ -91,7 +95,11 @@ function connectElgatoStreamDeckSocket(port, uuid, event, info, actionInfo) {
   let picker;
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data).payload;
-    if (data?.status) status.textContent = data.status;
+    if (data?.status) {
+      status.textContent = data.status;
+      status.dataset.level = data.level || "waiting";
+      retry.hidden = !data.level || data.level === "connected";
+    }
     if (!data?.items) return;
     picker?.remove();
     if (!data.items.length) {

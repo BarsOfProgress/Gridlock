@@ -153,7 +153,7 @@ manifest = dict(
     Author="mef",
     Category="Gridlock Discord",
     Description="Native Discord controls for Gridlock on Linux",
-    Version="0.2.3",
+    Version="0.2.4",
     Icon="icons/plugin",
     OS=[dict(Platform="linux")],
     CodePathLin=binary,

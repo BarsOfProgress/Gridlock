@@ -1,5 +1,6 @@
 mod actions;
 mod alerts;
+mod discovery;
 mod rpc;
 use anyhow::{Context, Result, ensure};
 use rpc::Rpc;
@@ -308,15 +309,45 @@ impl Key {
         Ok(())
     }
 }
+fn problem(error: &anyhow::Error) -> V {
+    let msg = error.to_string();
+    if msg == "Discord unavailable"
+        || error.downcast_ref::<std::io::Error>().is_some_and(|e| {
+            matches!(
+                e.kind(),
+                ErrorKind::ConnectionReset
+                    | ErrorKind::UnexpectedEof
+                    | ErrorKind::BrokenPipe
+                    | ErrorKind::TimedOut
+            )
+        })
+    {
+        return json!({"level":"waiting","status":"Reconnecting… Check that Discord is running."});
+    }
+    if msg.starts_with("AUTHENTICATE rejected")
+        || msg.starts_with("Unlock the keyring")
+        || error
+            .downcast_ref::<reqwest::Error>()
+            .and_then(|e| e.status())
+            .is_some_and(|s| matches!(s.as_u16(), 400 | 401))
+    {
+        return json!({"level":"auth","status":"Unlock your keyring or authorize Discord again."});
+    }
+    json!({"level":"failed","status":msg})
+}
+
 fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
     let mut dialog: Option<std::process::Child> = None;
     let mut next = Instant::now();
     let mut slow = next;
+    let mut connection = json!({"level":"waiting","status":"Checking Discord…"});
+    let mut auth_failed = false;
     loop {
         if let Some(child) = dialog.as_mut()
             && let Some(status) = child.try_wait()?
         {
             dialog = None;
+            auth_failed = !status.success();
             if status.success() && state.held.is_none() {
                 state.rpc = None;
                 next = Instant::now();
@@ -328,9 +359,17 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
                 if let Some(ctx) = v["context"].as_str() {
                     if v["event"] == "sendToPlugin" {
                         let p = &v["payload"];
-                        let reply = if p["authorize"] == true
+                        let reply = if p["retry"] == true
                             && dialog.is_none()
                             && state.held.is_none()
+                        {
+                            auth_failed = false;
+                            state.rpc = None;
+                            next = Instant::now();
+                            slow = next;
+                            connection = json!({"level":"waiting","status":"Reconnecting…"});
+                            connection.clone()
+                        } else if p["authorize"] == true && dialog.is_none() && state.held.is_none()
                         {
                             let mut command = std::process::Command::new(env::current_exe()?);
                             command.arg("--authorize");
@@ -348,7 +387,15 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
                                 .and_then(|r| actions::choices(r, p))
                                 .unwrap_or_else(|e| json!({"status":e.to_string()}))
                         } else {
-                            json!({"status":if dialog.is_some(){"Authorizing…"}else if state.rpc.is_some(){"Connected"}else{"Disconnected"}})
+                            if dialog.is_some() {
+                                json!({"level":"waiting","status":"Authorizing…"})
+                            } else if auth_failed {
+                                json!({"level":"auth","status":"Authorization cancelled or failed. Retry to check saved access."})
+                            } else if state.rpc.is_some() {
+                                json!({"level":"connected","status":"Connected"})
+                            } else {
+                                connection.clone()
+                            }
                         };
                         send(ws, ctx, "sendToPropertyInspector", reply)?;
                         continue;
@@ -390,6 +437,7 @@ fn run(ws: &mut Deck, state: &mut Session) -> Result<()> {
             let delay = match state.refresh(ws, detailed) {
                 Ok(()) => 2,
                 Err(e) => {
+                    connection = problem(&e);
                     eprintln!("Discord: {e}");
                     state.rpc = None;
                     5
@@ -409,7 +457,13 @@ fn main() -> Result<()> {
         return Ok(());
     }
     if args.get(1).is_some_and(|a| a == "--authorize") {
-        return rpc::authorize();
+        return rpc::authorize().inspect_err(|e| {
+            if e.to_string() != "Cancelled" {
+                let _ = std::process::Command::new("kdialog")
+                    .args(["--title", "Gridlock Discord", "--error", &e.to_string()])
+                    .status();
+            }
+        });
     }
     let arg = |name: &str| {
         args.windows(2)

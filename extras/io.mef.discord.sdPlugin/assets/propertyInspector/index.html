@@ -54,7 +54,13 @@
     color: #b4bfd4;
     line-height: 1.5;
   }
+  output {overflow-wrap:anywhere}
+  output::before {content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot,#f3d35d);margin-right:7px}
+  output[data-level=connected]{--dot:#52d49a}
+  output[data-level=auth]{--dot:#ff984f}
+  output[data-level=failed]{--dot:#ff637d}
+  [hidden]{display:none!important}
   </style>
-  <header><output>Checking Discord…</output><button id="auth">Authorize</button></header>
+  <header><output>Checking Discord…</output><button id="retry" hidden>Retry</button><button id="auth">Authorize</button></header>
   <script src="controls.js"></script>
 </html>
